@@ -1,4 +1,4 @@
-# Chinese Astrology Birth Chart JSON
+# MingPan
 
 **紫微斗数 · 八字 · Structured chart data for applications and AI analysis**
 
@@ -45,8 +45,8 @@ Use **Node.js 22** and npm. The documented examples were checked on Node
 runtime support matrix.
 
 ```sh
-git clone https://github.com/JasonHuang1103/chinese-astrology-birth-chart.git
-cd chinese-astrology-birth-chart
+git clone https://github.com/JasonHuang1103/MingPan.git
+cd MingPan
 npm ci
 ```
 
