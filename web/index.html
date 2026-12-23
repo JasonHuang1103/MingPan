@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN" data-type="software" data-radius="soft" data-buttons="tonal">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>星命图 · 紫微斗数与四柱八字排盘</title>
+  <meta name="description" content="在本机排出十二宫或四柱，对照命盘阅读分析报告。">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <meta name="theme-color" content="#07131f">
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap">
+      <a href="#top" class="skip-link">跳到命盘</a>
+      <div class="brand"><img src="mark.svg" width="44" height="44" alt="">星命图</div>
+      <nav id="systems" aria-label="排盘方式">
+        <button data-system="ziwei" aria-pressed="true">紫微斗数</button>
+        <button data-system="bazi" aria-pressed="false">四柱八字</button>
+      </nav>
+      <div class="actions">
+        <button id="help" class="square" title="使用说明" aria-label="使用说明" data-icon="help"></button>
+        <i class="divide"></i>
+        <button id="open" data-icon="folder"><span>命盘库</span></button>
+        <button id="create" class="primary" data-icon="plus">新建命盘</button>
+      </div>
+    </div>
+  </header>
+  <main id="top">
+    <section class="app" aria-label="排盘与分析" data-enter>
+      <div class="wrap">
+        <div class="toolbar">
+          <div class="profile">
+            <h1><button id="edit" title="查看及编辑出生资料"><span id="name">正在读取…</span><i data-icon="edit"></i></button></h1>
+            <i class="divide"></i>
+            <span id="summary"></span>
+          </div>
+          <div class="controls">
+            <button id="target" data-icon="date" hidden></button>
+            <nav id="layers" aria-label="时间层级">
+              <button data-layer="natal" aria-pressed="true">本命</button>
+              <button data-layer="decadal">大限</button>
+              <button data-layer="yearly">流年</button>
+              <button data-layer="monthly">流月</button>
+            </nav>
+            <button id="save" data-icon="download" aria-label="导出命盘 JSON" class="square" title="导出命盘 JSON"></button>
+          </div>
+        </div>
+        <p class="error" role="alert" id="error"></p>
+        <div class="workspace">
+          <div class="sky" role="group" aria-label="交互命盘">
+            <div id="board"></div>
+            <div id="legend">
+              <span><b class="lu"></b>化禄</span><span><b class="quan"></b>化权</span>
+              <span><b class="ke"></b>化科</span><span><b class="ji"></b>化忌</span>
+              <i class="divide"></i>
+              <button id="connections" aria-pressed="false" data-icon="connect">三方四正</button>
+            </div>
+          </div>
+          <aside class="reader" aria-label="命盘与解读">
+            <nav id="tabs" aria-label="阅读内容">
+              <button data-tab="details" data-icon="compass" aria-pressed="true"><span id="detail-title">宫位详解</span></button>
+              <button data-tab="report" data-icon="book" aria-pressed="false">分析报告<span id="report-count" hidden></span></button>
+            </nav>
+            <div class="paper" id="details" aria-live="polite"></div>
+            <div class="paper" id="report" hidden></div>
+          </aside>
+        </div>
+        <noscript>请启用 JavaScript 查看命盘。</noscript>
+      </div>
+    </section>
+  </main>
+  <dialog id="birth">
+    <form>
+      <header><h2>新建命盘</h2><button type="button" class="square" data-close data-icon="close" aria-label="关闭"></button></header>
+      <div class="fields">
+        <label>称呼（选填）<input name="label" maxlength="18" autocomplete="off"></label>
+        <label>排盘方式<select name="system"><option value="ziwei">紫微斗数</option><option value="bazi">四柱八字</option></select></label>
+        <label>出生日期（公历）<input name="date" type="date" required max="9999-12-31"></label>
+        <label>出生时间（当地）<input name="time" type="time" required></label>
+        <label>性别<select name="gender"><option value="">请选择</option><option value="female">女</option><option value="male">男</option></select></label>
+        <label>出生地<select name="place"><option value="">自填坐标</option></select></label>
+        <label>经度（东正西负）<input name="longitude" type="number" min="-180" max="180" step="any" required></label>
+        <label>纬度（北正南负）<input name="latitude" type="number" min="-90" max="90" step="any" required></label>
+        <label class="wide">时区<input name="timeZone" list="zones" required placeholder="Asia/Taipei"></label>
+        <datalist id="zones"></datalist>
+      </div>
+      <p id="correction" class="note"></p>
+      <p class="error" role="alert"></p>
+      <button class="primary">生成命盘</button>
+    </form>
+  </dialog>
+  <dialog id="library" aria-labelledby="library-title">
+    <header><h2 id="library-title">命盘库</h2><button class="square" data-close data-icon="close" aria-label="关闭"></button></header>
+    <div id="profiles"></div>
+    <p class="error" role="alert"></p>
+    <p class="note">自动读取本机 output 目录中的本命盘和分析报告。最近更新的档案排在前面。</p>
+    <button class="link" id="manual" data-icon="folder">从文件导入</button>
+  </dialog>
+  <dialog id="files">
+    <form>
+      <header><h2>导入命盘</h2><button type="button" class="square" data-close data-icon="close" aria-label="关闭"></button></header>
+      <p class="note" id="local-link" hidden>要自动读取命盘和报告，请双击项目里的「打开星命图.command」，或访问<a class="link" href="http://127.0.0.1:4317/">已启动的本机版</a>。</p>
+      <label>本命盘 JSON<input type="file" name="chart" accept=".json" required></label>
+      <label>配套的本命分析报告（选填）<input type="file" name="report" accept=".md,.txt,.markdown"></label>
+      <p class="note">请选择本项目生成的紫微或八字本命盘。请核对报告属于同一人和同一种排盘方式。</p>
+      <p class="error" role="alert"></p>
+      <button class="primary">打开命盘</button>
+    </form>
+  </dialog>
+  <dialog id="date">
+    <form>
+      <header><h2>查看运限</h2><button type="button" class="square" data-close data-icon="close" aria-label="关闭"></button></header>
+      <div class="fields">
+        <label>目标日期（公历）<input name="targetDate" type="date" required max="9999-12-31"></label>
+        <label>目标时间<input name="targetTime" type="time" required></label>
+      </div>
+      <p class="note"></p>
+      <p class="error" role="alert"></p>
+      <button class="primary">查看命盘</button>
+    </form>
+  </dialog>
+  <dialog id="read">
+    <form>
+      <header><h2>导入本命报告</h2><button type="button" class="square" data-close data-icon="close" aria-label="关闭"></button></header>
+      <p class="note"></p>
+      <label>从文件读取<input type="file" accept=".md,.txt,.markdown" name="report"></label>
+      <label>报告正文<textarea rows="8" name="text" placeholder="也可以直接粘贴 Markdown 或纯文本" required></textarea></label>
+      <p class="error" role="alert"></p>
+      <button class="primary">载入报告</button>
+    </form>
+  </dialog>
+  <dialog id="model">
+    <form>
+      <header><h2>生成本命报告</h2><button type="button" class="square" data-close data-icon="close" aria-label="取消"></button></header>
+      <p>请选择本机 Ollama 中已安装的模型。生成时只提供本命盘要点，省略姓名、出生日期和地点。</p>
+      <label>本机模型<select name="model" required></select></label>
+      <p class="note">新报告会替换当前报告。模型可能误读星曜或宫位，请对照盘面核实。</p>
+      <p role="status"></p><p class="error" role="alert"></p>
+      <button class="primary">开始生成</button>
+    </form>
+  </dialog>
+  <dialog id="guide">
+    <header><h2>如何对照命盘</h2><button class="square" data-close data-icon="close" aria-label="关闭"></button></header>
+    <h3>选宫位或四柱</h3>
+    <p>圆盘以本命的命宫为起点，地支按顺时针排列。点击宫位可查看星曜、亮度与四化。开启「三方四正」可查看本宫、两处三合宫和对宫之间的连线。八字盘可点选四柱。</p>
+    <h3>读本命报告</h3>
+    <p>本机版自动打开最近更新的档案，可从「命盘库」切换。报告随人物和排盘方式切换。同一档案有多份报告时，可在「分析报告」中选择。请核对报告所属的命盘。</p>
+    <p>点击本命报告中的宫名或柱名，盘面会标出对应位置。点选盘面可跳到报告中的相关段落。也可以用本机模型生成报告。</p>
+    <h3>查看运限</h3>
+    <p>切换大限、流年或流月时，请按出生地时区选择目标时间。外圈干支和主星位置固定，宫名和四化随层级变化。阅读本命报告时会切回本命。</p>
+    <h3>本机使用</h3>
+    <p>示例使用虚构生辰。刷新或关闭页面会清除本次输入。请按需导出命盘和报告。传统命理解读仅供文化参考。</p>
+  </dialog>
+</body>
+</html>

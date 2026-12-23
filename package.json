@@ -7,6 +7,7 @@
     "ziwei-json": "bin/ziwei-json.js"
   },
   "scripts": {
+    "start": "node src/web-server.js",
     "test": "node --test",
     "chart": "node bin/ziwei-json.js"
   },
