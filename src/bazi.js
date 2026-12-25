@@ -1,6 +1,8 @@
 const { Solar } = require('lunar-typescript');
 
-const { correctBirthTime } = require('./time');
+const { correctBirthTime, resolveCivilInstant } = require('./time');
+
+const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000;
 
 function toParts(date, time) {
   const [year, month, day] = date.split('-').map(Number);
@@ -34,19 +36,33 @@ function auxiliary(eightChar, name, naYinName) {
   };
 }
 
+function toLunar(date, time) {
+  const { year, month, day, hour, minute } = toParts(date, time);
+  return Solar.fromYmdHms(year, month, day, hour, minute, 0).getLunar();
+}
+
+// The library's solar-term table is in UTC+8, so the birth instant must be too.
+function birthInBeijingTime(input) {
+  const { utc } = resolveCivilInstant(input);
+  const iso = new Date(Date.parse(utc) + BEIJING_OFFSET_MS).toISOString();
+  return toLunar(iso.slice(0, 10), iso.slice(11, 16));
+}
+
+// Year and month pillars follow the true instant; day and hour follow apparent solar time.
+function birthEightChar(input, correction) {
+  const lunar = toLunar(correction.apparentDate, correction.apparentTime);
+  const instant = birthInBeijingTime(input);
+  for (const name of ['getYearGanIndexExact', 'getYearZhiIndexExact', 'getMonthGanIndexExact', 'getMonthZhiIndexExact',
+    'getYearGanExact', 'getYearZhiExact', 'getMonthGanExact', 'getMonthZhiExact']) {
+    const value = instant[name]();
+    lunar[name] = () => value;
+  }
+  return lunar.getEightChar();
+}
+
 function generateBaziChart(input) {
   const correction = correctBirthTime(input);
-  const parts = toParts(correction.apparentDate, correction.apparentTime);
-  const eightChar = Solar.fromYmdHms(
-    parts.year,
-    parts.month,
-    parts.day,
-    parts.hour,
-    parts.minute,
-    0,
-  )
-    .getLunar()
-    .getEightChar();
+  const eightChar = birthEightChar(input, correction);
 
   return {
     schema_version: '1.0.0',
@@ -90,5 +106,7 @@ function generateBaziChart(input) {
 }
 
 module.exports = {
+  BEIJING_OFFSET_MS,
+  birthInBeijingTime,
   generateBaziChart,
 };

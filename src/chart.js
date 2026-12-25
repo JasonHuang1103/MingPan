@@ -59,8 +59,11 @@ function parseBirthInput(argv) {
   const name = hasName ? normalizeOutputName(values['--name']) : undefined;
   const ziweiOutput = values['--ziwei-output'] || 'natal';
 
-  if (system === 'bazi' && (hasZiweiOutput || hasTargetDate || hasTargetTime || hasOutputDir || hasName)) {
+  if (system === 'bazi' && (hasZiweiOutput || hasTargetDate || hasTargetTime || hasOutputDir)) {
     throw new Error('Ziwei output flags cannot be used with Bazi');
+  }
+  if (system === 'bazi' && hasName && values['--gender'] === undefined) {
+    throw new Error('--system bazi --name requires --gender for the luck cycles');
   }
   if (!['natal', 'horoscope', 'batch'].includes(ziweiOutput)) {
     throw new Error('--ziwei-output must be natal, horoscope, or batch');
@@ -77,7 +80,7 @@ function parseBirthInput(argv) {
   if (ziweiOutput !== 'batch' && hasOutputDir) {
     throw new Error('--output-dir requires --ziwei-output batch');
   }
-  if (ziweiOutput !== 'batch' && hasName) {
+  if (system === 'ziwei' && ziweiOutput !== 'batch' && hasName) {
     throw new Error('--name requires --ziwei-output batch');
   }
   if (system === 'ziwei' && values['--gender'] === undefined) {

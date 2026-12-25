@@ -236,6 +236,7 @@ module.exports = {
   chineseHourIndex,
   correctBirthTime,
   equationOfTimeMinutes,
+  localFieldsAt,
   resolveCivilTime,
   resolveCivilInstant,
   resolvePeriodBoundary,
