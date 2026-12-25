@@ -40,24 +40,30 @@
           </div>
           <div class="controls">
             <button id="target" data-icon="date" hidden></button>
-            <nav id="layers" aria-label="时间层级">
-              <button data-layer="natal" aria-pressed="true">本命</button>
-              <button data-layer="decadal">大限</button>
-              <button data-layer="yearly">流年</button>
-              <button data-layer="monthly">流月</button>
-            </nav>
             <button id="save" data-icon="download" aria-label="导出命盘 JSON" class="square" title="导出命盘 JSON"></button>
           </div>
         </div>
         <p class="error" role="alert" id="error"></p>
         <div class="workspace">
           <div class="sky" role="group" aria-label="交互命盘">
+            <div class="sky-head">
+              <strong id="where" aria-live="polite"></strong>
+              <nav id="layers" aria-label="时间层级">
+                <button data-layer="natal" aria-pressed="true">本命</button>
+                <button data-layer="decadal">大限</button>
+                <button data-layer="yearly">流年</button>
+                <button data-layer="monthly">流月</button>
+              </nav>
+            </div>
+            <div id="periods" role="group" aria-label="选择时间" hidden></div>
             <div id="board"></div>
             <div id="legend">
-              <span><b class="lu"></b>化禄</span><span><b class="quan"></b>化权</span>
-              <span><b class="ke"></b>化科</span><span><b class="ji"></b>化忌</span>
-              <i class="divide"></i>
-              <button id="connections" aria-pressed="false" data-icon="connect">三方四正</button>
+              <span class="ziwei-only"><b class="lu"></b>化禄</span><span class="ziwei-only"><b class="quan"></b>化权</span>
+              <span class="ziwei-only"><b class="ke"></b>化科</span><span class="ziwei-only"><b class="ji"></b>化忌</span>
+              <i class="divide ziwei-only"></i>
+              <button id="connections" class="ziwei-only" aria-pressed="false" data-icon="connect">三方四正</button>
+              <button id="flights" class="ziwei-only" aria-pressed="false" data-icon="mark">宫干飞化</button>
+              <button id="fold" aria-expanded="true" aria-controls="board">收起命盘</button>
             </div>
           </div>
           <aside class="reader" aria-label="命盘与解读">
@@ -146,12 +152,12 @@
   <dialog id="guide">
     <header><h2>如何对照命盘</h2><button class="square" data-close data-icon="close" aria-label="关闭"></button></header>
     <h3>选宫位或四柱</h3>
-    <p>圆盘以本命的命宫为起点，地支按顺时针排列。点击宫位可查看星曜、亮度与四化。开启「三方四正」可查看本宫、两处三合宫和对宫之间的连线。八字盘可点选四柱。</p>
-    <h3>读本命报告</h3>
+    <p>圆盘以本命的命宫为起点，地支按顺时针排列。点击宫位可查看星曜、亮度与四化。「三方四正」画出本宫、两处三合宫和对宫的连线，「宫干飞化」画出所选宫位的四化飞向哪里。八字盘可点选四柱和岁运。</p>
+    <h3>边读边对照</h3>
     <p>本机版自动打开最近更新的档案，可从「命盘库」切换。报告随人物和排盘方式切换。同一档案有多份报告时，可在「分析报告」中选择。请核对报告所属的命盘。</p>
-    <p>点击本命报告中的宫名或柱名，盘面会标出对应位置。点选盘面可跳到报告中的相关段落。也可以用本机模型生成报告。</p>
+    <p>报告中带点线的星曜、宫名、四化和干支都可以点。盘面会标出位置、画出飞化路线或根气，并逐步列出依据。红色点线表示报告的写法在排盘数据里找不到对应，需要核对。读到哪一节，盘面就切到哪一节所说的盘和时间。点选盘面可跳到报告中的相关段落。</p>
     <h3>查看运限</h3>
-    <p>切换大限、流年或流月时，请按出生地时区选择目标时间。外圈干支和主星位置固定，宫名和四化随层级变化。阅读本命报告时会切回本命。</p>
+    <p>切换大限（大运）、流年或流月后，在盘面上方选择时间，两端可跳到前后一段。点日期可输入任意时间，按出生地时区计算。外圈干支和主星位置固定，宫名和四化随层级变化。报告没有写到的时间，也可以看盘。</p>
     <h3>本机使用</h3>
     <p>示例使用虚构生辰。刷新或关闭页面会清除本次输入。请按需导出命盘和报告。传统命理解读仅供文化参考。</p>
   </dialog>

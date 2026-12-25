@@ -45,22 +45,25 @@ async function profileFiles(root, name) {
     ? await files(path.join(dir, '分析'), file => /\.(md|markdown|txt)$/i.test(file)) : [];
   reports.sort((a, b) => reportDate(b.name).localeCompare(reportDate(a.name))
     || b.mtime - a.mtime || a.name.localeCompare(b.name));
-  return { charts, reports };
+  const evidence = reports.length ? await files(path.join(dir, '分析'), file => file.endsWith('.依据.json')) : [];
+  return { charts, reports, evidence };
 }
 
 async function listProfiles(root) {
   const profiles = [];
   for (const name of await profileNames(root)) {
-    const { charts, reports } = await profileFiles(root, name);
+    const { charts, reports, evidence } = await profileFiles(root, name);
     const systems = Object.keys(charts);
     if (!systems.length) continue;
-    const all = [...Object.values(charts), ...reports];
+    const all = [...Object.values(charts), ...reports, ...evidence];
     const metadata = all.map(file => [file.name, file.mtime, file.size]);
     const version = createHash('sha256').update(JSON.stringify(metadata)).digest('hex');
     const latest = Math.max(...all.map(file => file.mtime));
     profiles.push({ name, systems, reports: reports.map(file => file.name), version, latest });
   }
-  profiles.sort((a, b) => b.latest - a.latest || Number(!a.reports.length) - Number(!b.reports.length)
+  // Public example charts (案例-…) come after the people in the library.
+  const example = profile => Number(profile.name.startsWith('案例-'));
+  profiles.sort((a, b) => example(a) - example(b) || b.latest - a.latest || Number(!a.reports.length) - Number(!b.reports.length)
     || a.name.localeCompare(b.name));
   return profiles.map(({ latest, ...profile }) => profile);
 }
@@ -68,6 +71,13 @@ async function listProfiles(root) {
 function readText(file) {
   return fs.readFile(file, { encoding: 'utf8', flag: constants.O_RDONLY | constants.O_NOFOLLOW })
     .catch(() => '');
+}
+
+function evidenceList(data) {
+  const strings = value => Array.isArray(value) && value.every(item => typeof item === 'string');
+  if (!Array.isArray(data) || !data.every(item => typeof item?.判断 === 'string' && item.判断.trim()
+    && strings(item.命盘) && strings(item.典籍))) throw new Error('依据文件格式不符。');
+  return data;
 }
 
 async function readProfile(root, name) {
@@ -87,7 +97,15 @@ async function readProfile(root, name) {
   const reports = [];
   for (const { name, file } of found.reports) {
     const text = await readText(file);
-    if (text.trim()) reports.push({ name, text });
+    if (!text.trim()) continue;
+    const report = { name, text };
+    const sidecar = found.evidence.find(item => item.name === name.replace(/\.[^.]+$/, '.依据.json'));
+    if (sidecar) {
+      // A damaged evidence file must not hide the report itself.
+      try { report.evidence = evidenceList(JSON.parse(await readText(sidecar.file))); }
+      catch { report.evidence = null; }
+    }
+    reports.push(report);
   }
   return { charts, reports };
 }

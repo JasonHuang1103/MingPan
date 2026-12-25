@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { generateChart } = require('../src/chart');
 const { positions, wheel, fourPillars } = require('../web/chart.mjs');
 const { reportHTML } = require('../web/report.mjs');
+const { ziweiMatcher } = require('../web/evidence.mjs');
 const { exampleReport } = require('../web/example.mjs');
 
 const input = {
@@ -13,14 +14,15 @@ const doc = generateChart({ ...input, ziweiOutput: 'horoscope', targetDate: '202
 
 test('every sample section refers to its own natal position, including empty palaces', () => {
   const list = positions(doc, 'natal');
-  const html = reportHTML(exampleReport, doc.chart.palaces);
+  const match = ziweiMatcher(doc);
+  const html = reportHTML(exampleReport, text => match(text).map(item => ({ ...item, id: item.index })));
   for (const p of list) {
-    assert.ok(html.includes(`<h3><button type="button" data-palace="${p.index}">${p.title}</button></h3>`));
+    assert.ok(html.includes(`data-ev="${p.index}" aria-expanded="false">${p.title}</button></h3>`));
   }
   assert.equal(list[11].title, '命宫');
   assert.deepEqual(list[11].related.map(i => list[i].title), ['迁移宫', '财帛宫', '官禄宫']);
   assert.deepEqual(list[7].stars.major, []);
-  const svg = wheel(doc, list, 'natal', 7, true);
+  const svg = wheel(doc, list, 'natal', 7, 'sanfang');
   assert.equal(svg.match(/class="sector"/g).length, 12);
   assert.match(svg, /财帛宫，乙酉，空宫" aria-pressed="true"/);
   assert.doesNotMatch(svg, /NaN|undefined/);
@@ -46,7 +48,9 @@ test('switching layers moves labels and seals but leaves the natal positions int
 
 test('Bazi buttons keep the pillar keys used by the report', () => {
   const html = fourPillars(generateChart({ ...input, system: 'bazi' }), 'day');
-  assert.match(html, /data-pillar="day" aria-pressed="true"/);
-  assert.match(html, /<b>丙<\/b><b>午<\/b>/);
+  assert.match(html, /data-pillar="day" class="" aria-pressed="true"/);
+  assert.match(html, /data-cell="day.stem"><b>丙<\/b>/);
+  assert.match(html, /data-cell="day.branch"><b>午<\/b>/);
   assert.equal(html.match(/data-pillar=/g).length, 4);
+  assert.doesNotMatch(html, /style=/);
 });

@@ -6,13 +6,14 @@ const os = require('node:os');
 const path = require('node:path');
 const { generateChart } = require('../src/chart');
 const { serve } = require('../src/web-server');
+const { parseStatus } = require('../src/web-remote');
 
 const birth = {
   date: '2000-08-16', time: '14:30', gender: 'female',
   latitude: 0, longitude: 120, timeZone: 'Asia/Taipei',
 };
 
-async function request(url, data, headers, output) {
+async function request(url, data, headers, output, findTailnet) {
   const req = Readable.from(data === undefined ? [] : [JSON.stringify(data)]);
   req.url = url;
   req.method = data === undefined ? 'GET' : 'POST';
@@ -24,7 +25,7 @@ async function request(url, data, headers, output) {
     writeHead(status, values) { this.status = status; Object.assign(this.headers, values); },
     end(body) { this.body = body; },
   };
-  await serve(req, res, output);
+  await serve(req, res, output, findTailnet);
   return res;
 }
 
@@ -94,4 +95,31 @@ test('library APIs require a same-origin JSON request and isolate each profile',
   assert.equal(profile.charts.ziwei.chart.palaces.length, 12);
   assert.deepEqual(profile.reports, [{ name: '本命.md', text: '甲的报告' }]);
   assert.equal((await request('/api/profile', { name: '../甲' }, headers, root)).status, 400);
+});
+
+test('only the owner of this Mac\'s Tailscale network gets in from another device', async () => {
+  const status = { Self: { DNSName: 'chart.example.ts.net.', UserID: 7 }, User: { 7: { LoginName: 'owner@example.com' } } };
+  const mac = parseStatus(JSON.stringify(status));
+  assert.deepEqual(mac, { host: 'chart.example.ts.net', login: 'owner@example.com' });
+  assert.equal(parseStatus('{"Self":null}'), null);
+  assert.equal(parseStatus(''), null);
+  const ask = async (headers, found = mac) => (await request('/api/chart', birth, headers, undefined, async () => found)).status;
+  const phone = { host: mac.host, origin: 'https://' + mac.host, 'tailscale-user-login': mac.login };
+  assert.equal(await ask(phone), 200);
+  assert.equal(await ask({ ...phone, 'tailscale-user-login': undefined }), 403);
+  assert.equal(await ask({ ...phone, 'tailscale-user-login': 'guest@example.com' }), 403);
+  assert.equal(await ask({ ...phone, host: 'other.example.ts.net' }), 403);
+  assert.equal(await ask({ ...phone, origin: 'https://other.example' }), 403);
+  assert.equal(await ask({ ...phone, origin: 'http://' + mac.host }), 403);
+  assert.equal(await ask(phone, null), 403);
+});
+
+test('luck, lunar month and source requests answer in plain JSON', async () => {
+  const luck = await request('/api/luck', birth);
+  assert.equal(JSON.parse(luck.body).decades.length, 10);
+  const months = JSON.parse((await request('/api/months', { year: 2025 })).body);
+  assert.equal(months.length, 13);
+  assert.equal((await request('/api/months', { year: 'x' })).status, 400);
+  assert.equal((await request('/api/source', { ref: '规则表/地支六合' })).status, 200);
+  assert.equal((await request('/api/source', { ref: '../../package/name' })).status, 400);
 });

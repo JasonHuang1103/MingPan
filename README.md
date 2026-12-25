@@ -55,7 +55,81 @@ Run commands from the repository root. All examples below use the same
 timezone `Asia/Taipei`. Ziwei examples specify `female`; Bazi does not
 require gender. The committed reference fixtures also use synthetic inputs.
 
-Generate your first natal chart:
+### Interactive app · 星命图
+
+On macOS, double-click `打开星命图.command` to start the server and open the
+app in the default browser. Keep its Terminal window open while using the app.
+To stop the server, press Control+C in that window.
+
+Alternatively, run `npm start` and open [the local app](http://127.0.0.1:4317/). The sample
+uses the synthetic input above. Its reading uses the traditional symbolism
+described in [《紫微斗数全书》卷一](https://zh.wikisource.org/zh-hans/紫微斗數全書/卷一).
+Interpretations are for cultural reference.
+
+1. The app opens the most recently updated profile in `output/<name>/`.
+   It checks `本命/紫微.json` and `本命/八字.json` against local calculations.
+   An empty library shows the sample. Use **命盘库** to switch profiles.
+   Use **新建命盘** to calculate a new chart or **命盘库 → 从文件导入**
+   for a separate natal chart or horoscope snapshot.
+2. Select a palace or pillar to read its details. **三方四正** connects the
+   selected palace to its two trines and opposite palace. **宫干飞化** draws
+   where its stem sends the four transformations. For 大限 (大运), 流年 and
+   流月, choose a period from the strip above the chart, or select the date to
+   enter any time in the birth timezone. The snapshot engine's age limits
+   apply. The outer ring and natal stars remain fixed.
+3. Open **分析报告** to read the selected profile's reports from `分析/`
+   (`.md`, `.markdown`, `.txt`). The app selects the latest matching natal
+   report by the date at the end of its filename, then modification time.
+   Include the system in the filename, for example `紫微本命分析-2026-10-21.md`.
+   The app also uses headings and terms to infer the system. Verify the match.
+   Choose ambiguous or older reports from the list.
+   Stars, palaces, transformations and stems named in a report are links.
+   Select one to light up its place on the chart, draw the flight or root
+   lines, and list the steps behind it. A red link means the chart data does
+   not contain what the report says. The chart follows the section being read,
+   so state the system and period in headings, for example `## 流年 2026 年`
+   or `## 流月 2026 年十一月`. When a report has a matching `.依据.json` file,
+   **依据** after a sentence opens its chart facts and the cited local text.
+4. To generate a reading, choose **本机生成** and an installed local chat
+   model. This optional feature uses Ollama on `127.0.0.1:11434` with
+   [explicit local inference](https://github.com/ollama/ollama/blob/main/internal/modelref/modelref.go).
+   Only the selected natal facts go to the model. Check its claims against
+   the chart. No model is needed to open an existing report.
+
+The server binds to loopback. Only `web/` serves static files. The library
+uses same-origin requests and reads the selected profile locally. While
+visible, the app checks for file changes every five seconds. It keeps the
+current profile when another profile changes. The app does not write to
+`output/`. Export any new charts and model readings you want to keep
+before replacing a chart or refreshing the page. Keep both downloads private.
+
+#### Read on your phone · 手机访问
+
+The page has a phone layout that keeps the chart above the report. To open it
+from your phone, use [Tailscale Serve](https://tailscale.com/kb/1312/serve):
+
+1. Install Tailscale on the Mac and the phone, and sign in to the same account.
+   Device names appear in public HTTPS certificate records, so first give the
+   Mac a name in Tailscale that does not identify you.
+2. Start the app, then run `tailscale serve --bg 4317` on the Mac.
+3. Open the `https://….ts.net` address it prints on the phone.
+
+The Mac must be awake with the app running. The server still binds to loopback
+and accepts only this Mac's Tailscale name and the account that owns it. Do not
+use Tailscale Funnel, which is public; the app refuses its requests.
+**本机生成** is hidden on other devices. `tailscale serve reset` turns access off.
+
+Without Tailscale, `node scripts/build-private-page.js` writes a copy of the app
+that needs no server to `outputs/私密网页/`, to upload as a private claude.ai
+page. The copy holds every chart and report in `output/`, so keep the folder out
+of git and the page unshared. Build and upload again to add new reports.
+On that page, a chart without a report offers a button that has Claude write one,
+if the page declares the `sample` and `db` capabilities. Declare `db` with a rule
+that limits reading and writing to the owner. The request holds gender, chart
+facts and matching classical passages, not the name or birthplace. The result is
+stored with the page, not in `output/`.
+
+### Generate a natal chart from the CLI
 
 ```sh
 mkdir -p output
@@ -204,14 +278,24 @@ node bin/ziwei-json.js \
   > output/example-bazi.json
 ```
 
-Bazi does not require gender. Its four pillars include stems, branches,
+The natal chart does not require gender. Its four pillars include stems, branches,
 hidden stems, five elements, ten gods, 纳音, 长生, 旬 and 旬空. Auxiliary
 data includes 胎元, 胎息, 命宫 and 身宫 with their 纳音. The source records
 `day_boundary_sect: 2`.
 
-Bazi currently has single-document output. You may store it alongside a
-person's Ziwei export as `output/<name>/本命/八字.json`; the Ziwei manifest
-does not index or hash that separately generated file.
+Year and month pillars compare the true birth instant with the solar terms;
+day and hour pillars use apparent solar time.
+
+Add `--name <name>` and `--gender` to write the natal chart to
+`output/<name>/本命/八字.json` and the luck cycles to
+`output/<name>/八字/运限.json`: ten 大运, every 流年 and every 流月, each with
+exact start and end times, the same derived fields and its relations to the
+natal pillars. An existing matching natal chart is kept; existing luck cycles
+are never overwritten. Export Ziwei first, because its batch refuses an
+existing person directory. The Ziwei manifest does not index these files.
+
+Rules, their sources and the classical texts are in
+[docs/references/bazi](docs/references/bazi/README.md).
 
 ## Understand the JSON
 
@@ -392,16 +476,16 @@ and lunar-date input are not implemented.
 | `--latitude` | All modes | Decimal degrees, −90 to 90; retained as provenance |
 | `--longitude` | All modes | Decimal degrees, −180 to 180; used for solar correction |
 | `--time-zone` | All modes | IANA zone, for example `Asia/Taipei` |
-| `--gender` | Ziwei required; Bazi optional | `male` or `female` |
+| `--gender` | Ziwei and named Bazi required; otherwise optional | `male` or `female` |
 | `--system` | `ziwei` | `ziwei` or `bazi` |
 | `--ziwei-output` | `natal` | Ziwei only: `natal`, `horoscope` or `batch` |
 | `--target-date` | Horoscope required | Target local Gregorian date, `YYYY-MM-DD` |
 | `--target-time` | Horoscope required | Target local time, `HH:mm` |
-| `--name` | Batch: name or directory required | Single directory label for `output/<name>/` |
+| `--name` | Batch: name or directory required; Bazi optional | Single directory label for `output/<name>/` |
 | `--output-dir` | Batch: name or directory required | Exact custom destination; overrides the default location |
 
-`--name` and `--output-dir` are batch-only. Target flags are horoscope-only.
-Bazi rejects all Ziwei output flags. Unknown, repeated and incomplete flags
+`--output-dir` is batch-only; `--name` also works with Bazi. Target flags are horoscope-only.
+Bazi rejects the other Ziwei output flags. Unknown, repeated and incomplete flags
 are rejected; there is currently no `--help` flag.
 
 The CLI writes exactly one JSON document to stdout: a chart, a snapshot or
@@ -540,6 +624,7 @@ use repository source modules; a package-root import is not provided.
 | Location | Responsibility |
 | --- | --- |
 | `bin/ziwei-json.js` | CLI entry point and JSON/error streams |
+| `src/web-server.js` / `web/` | Local chart API, interactive chart and report reader |
 | `src/chart.js` | CLI input parsing and system/output selection |
 | `src/time.js` | Civil-time resolution, solar correction and period boundaries |
 | `src/ziwei.js` / `src/bazi.js` | Engine adapters and normalized natal data |

@@ -51,6 +51,8 @@ test('library finds natal charts and orders profiles and reports independently',
   assert.deepEqual(await listProfiles(root), profiles);
   await write('乙/分析/本命-2026-10-12.md', '# 本命修订');
   assert.notEqual((await listProfiles(root))[1].version, profiles[1].version);
+  await write('案例-某人/本命/八字.json', bazi, 9000);
+  assert.equal((await listProfiles(root)).at(-1).name, '案例-某人');
 });
 
 test('library skips damaged charts and fails cleanly without any readable chart', async t => {
@@ -87,5 +89,23 @@ test('library rejects traversal, hidden profiles and symlinks at each level', as
   assert.deepEqual((await listProfiles(root)).map(p => p.name), ['A', 'B']);
   for (const name of ['A', 'B']) {
     assert.deepEqual(await readProfile(root, name), { charts: { bazi: JSON.parse(bazi) }, reports: [] });
+  }
+});
+
+test('evidence files travel with their report and a damaged one keeps the report readable', async t => {
+  const { root, write } = await fixture(t);
+  const entry = { 判断: '命宫稳。', 命盘: ['紫微:本命/命宫'], 典籍: [] };
+  await write('甲/本命/紫微.json', ziwei);
+  await write('甲/分析/本命-2026-10-12.md', '命宫稳。');
+  const [before] = await listProfiles(root);
+  assert.deepEqual((await readProfile(root, '甲')).reports, [{ name: '本命-2026-10-12.md', text: '命宫稳。' }]);
+  await write('甲/分析/本命-2026-10-12.依据.json', JSON.stringify([entry]), 2000);
+  const [after] = await listProfiles(root);
+  assert.notEqual(after.version, before.version);
+  assert.deepEqual(after.reports, before.reports);
+  assert.deepEqual((await readProfile(root, '甲')).reports[0].evidence, [entry]);
+  for (const damaged of ['{', '{}', '[{"判断":"命宫稳。","命盘":"命宫","典籍":[]}]']) {
+    await write('甲/分析/本命-2026-10-12.依据.json', damaged);
+    assert.deepEqual((await readProfile(root, '甲')).reports[0], { name: '本命-2026-10-12.md', text: '命宫稳。', evidence: null });
   }
 });

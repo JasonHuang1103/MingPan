@@ -80,16 +80,21 @@ const coreArt = `<g class="dipper">
   <path d="M-83 76h72m22 0h72" stroke="currentColor" opacity=".6"/>${sparkle(0,76,7)}
 </g>`;
 
-function sector(p, angle, selected) {
+function sector(p, angle, selected, lit, marked) {
   const [x,y] = point(angle, 227);
   const [a,b] = point(angle, 303);
-  const names = p.stars.major.map(s => zh(s.name)).join('  ') || '空宫';
+  const major = p.stars.major.map(s => zh(s.name));
+  const names = major.join('  ') || '空宫';
+  // Minor stars are not drawn on the wheel, so add the ones being pointed at.
+  const shown = [...major, ...marked.filter(name => !major.includes(name))]
+    .map(name => marked.includes(name) ? `<tspan class="marked">${name}</tspan>` : name).join('  ') || '空宫';
   const badges = p.changes.map(({ transformation: t }, i) =>
     `<g class="${seals[t]}" transform="translate(${(i-(p.changes.length-1)/2)*24} 43)">
       <rect x="-10" y="-10" width="20" height="20" rx="5"/><text y="5">${zh(t)}</text>
     </g>`).join('');
   const arc = `M${point(-15,325)}A325 325 0 0 1 ${point(15,325)}L${point(15,173)}A173 173 0 0 0 ${point(-15,173)}Z`;
-  return `<g class="sector" tabindex="0" role="button" aria-label="${p.title}，${p.branch}，${names}" aria-pressed="${selected}" data-palace="${p.index}">
+  const state = lit === null ? '' : lit ? ' lit' : ' dim';
+  return `<g class="sector${state}" tabindex="0" role="button" aria-label="${p.title}，${p.branch}，${names}" aria-pressed="${selected}" data-palace="${p.index}">
     <g transform="rotate(${angle})">
       <path class="wedge" d="${arc}"/>
       ${selected ? `<circle cy="-344" r="34" fill="url(#halo)"/>${sparkle(0,-344,23)}
@@ -98,43 +103,105 @@ function sector(p, angle, selected) {
     <text class="branch" x="${a}" y="${b+6}">${p.branch}</text>
     <g transform="translate(${x} ${y - (badges ? 10 : 0)})">
       <text class="palace" y="-2">${p.title}</text>
-      <text class="stars" y="24" xml:space="preserve">${names}</text>${badges}
+      <text class="stars" y="24" xml:space="preserve">${shown}</text>${badges}
     </g>
   </g>`;
 }
 
-export function wheel(doc, places, layer, selected, connections) {
+const hub = (title, sub) => `<circle r="74" fill="#0c1c2b" stroke="#9b835c"/><text class="palace" y="-2">${title}</text><text class="stars" y="27">${sub}</text>`;
+const seal = ([x,y], change) => change
+  ? `<g class="landing ${seals[change]}" transform="translate(${x} ${y})"><circle r="16"/><text y="7">${zh(change)}</text></g>`
+  : `<circle cx="${x}" cy="${y}" r="8" fill="#ffdb8d"/>`;
+
+// Route from one palace to another. A self-transformation makes a small loop.
+function route(from, to, change, shift = 0) {
+  const self = from === to;
+  const start = point(from, 165), end = point(to + (self ? 12 : 0) + shift, 165);
+  const bend = self ? point(to + 6, 95) : [(start[0] + end[0]) * .18, (start[1] + end[1]) * .18];
+  return `<g class="${change ? seals[change] : 'borrowed'}"><path class="route" d="M${start}Q${bend} ${end}"/>
+    <circle cx="${start[0]}" cy="${start[1]}" r="6" fill="currentColor"/></g>` + seal(end, change);
+}
+
+const traditionalSeal = { 禄: '祿', 权: '權', 科: '科', 忌: '忌' };
+
+// What to light up and draw in the middle for the fact being checked.
+function overlay(doc, places, layer, selected, mark, angle) {
+  if (!mark || mark === 'sanfang') return null;
+  const natal = doc.chart.palaces;
+  const title = i => zh(natal[i].name).replace(/宫?$/, '宫');
+  if (mark === 'flights') {
+    const { flights, heavenly_stem: stem } = doc.ziwei_addon.transformations.palace_stem_flights.find(f => f.source_palace.index === selected);
+    const landed = flights.filter(f => f.target_palace);
+    const drawn = landed.map((f, i) => {
+      const before = landed.slice(0, i).filter(other => other.target_palace.index === f.target_palace.index).length;
+      return route(angle(selected), angle(f.target_palace.index), f.transformation, before * 13);
+    });
+    return { lit: [selected, ...landed.map(f => f.target_palace.index)], stars: landed.map(f => [f.target_palace.index, zh(f.star)]),
+      art: drawn.join('') + hub(title(selected), stem + '干飞化') };
+  }
+  const { type, index, star, change } = mark;
+  const code = traditionalSeal[change];
+  if (type === 'flight') {
+    return { lit: [mark.from, index], stars: [[index, star]],
+      art: route(angle(mark.from), angle(index), code) + hub(`${star}化${change}`, `${title(mark.from)} → ${title(index)}`) };
+  }
+  if (type === 'change' && mark.ok) {
+    const source = layer === 'natal' ? doc.chart.chinese_date[0] + '年生' : doc.horoscope.scopes[layer].heavenly_stem + '干' + layers[layer];
+    const end = point(angle(index), 165);
+    return { lit: [index], stars: [[index, star]],
+      art: `<g class="${seals[code]}"><path class="route" d="M${point(angle(index), 74)}L${end}"/></g>` + seal(end, code) + hub(source, `${star}化${change}`) };
+  }
+  if (star) return { lit: [index], stars: [[index, star]], art: seal(point(angle(index), 165)) + hub(star, (layer === 'natal' ? '' : '本命') + title(index) + (mark.brightness ? ' · ' + mark.brightness : '')) };
+  const { related, stars } = places[index];
+  if (stars.major.length) return { lit: [index], stars: [], art: '' };
+  return { lit: [index, related[0]], stars: [], art: route(angle(related[0]), angle(index)) + hub('借星', `${title(related[0])} → ${title(index)}`) };
+}
+
+export function wheel(doc, places, layer, selected, mark = null) {
   const c = doc.chart;
   const origin = c.palaces.find(p => p.name === '命宮').index;
   const angle = i => (i - origin) * 30;
   const scope = doc.horoscope?.scopes[layer];
   const subtitle = scope ? scope.heavenly_stem + scope.earthly_branch + ' · ' + doc.horoscope.scopes.age.nominal_age + ' 虚岁'
     : c.gender + '命 · ' + c.five_elements_class;
-  const nodes = [selected, ...places[selected].related].map(i => point(angle(i),165));
-  const center = connections ? `<g class="links">
+  const shown = overlay(doc, places, layer, selected, mark, angle);
+  let center = shown?.art;
+  if (mark === 'sanfang') {
+    const nodes = [selected, ...places[selected].related].map(i => point(angle(i),165));
+    center = `<g class="links">
     <path d="M${nodes[0]}L${nodes[2]}L${nodes[3]}Z" fill="#deb57012" stroke="currentColor" stroke-width="1.8"/>
     <path d="M${nodes[0]}L${nodes[1]}" stroke="currentColor" stroke-dasharray="6 5" stroke-width="1.8"/>
     ${nodes.map(([x,y]) => `<circle cx="${x}" cy="${y}" r="21" fill="url(#halo)"/>${sparkle(x,y,15)}`).join('')}
     <circle r="60" fill="#0c1c2b" stroke="#9b835c"/><text class="palace" y="-1">${places[selected].title}</text>
     <text class="stars" y="24">三方四正</text>
-  </g>` : `${coreArt}
+  </g>`;
+  }
+  center ||= `${coreArt}
     <text class="center-title" y="14">${layers[layer]}盘</text>
     <text class="subtitle" y="51">${subtitle}</text>
     <text class="rulers" y="105">命主 <tspan>${zh(c.soul)}</tspan>　身主 <tspan>${zh(c.body)}</tspan></text>`;
   return `<svg class="wheel" viewBox="-370 -370 740 740" aria-label="紫微斗数十二宫" role="group">
     ${rim}
-    ${places.map(p => sector(p,angle(p.index),p.index === selected)).join('')}
+    ${places.map(p => sector(p, angle(p.index), p.index === selected, shown ? shown.lit.includes(p.index) : null,
+      shown?.stars.filter(([i]) => i === p.index).map(([, name]) => name) ?? [])).join('')}
     ${center}
   </svg>`;
 }
 
-export function fourPillars(doc, selected) {
-  const columns = Object.entries(pillars).map(([key,label]) => {
-    const p = doc.bazi.pillars[key];
-    return `<button data-pillar="${key}" aria-pressed="${selected === key}">
-      <strong>${label}</strong><span>${p.stem_ten_god}</span><b>${p.stem}</b><b>${p.branch}</b>
-      <span>${p.hidden_stems.join(' ')}</span><span>${p.five_elements}</span><span>${p.na_yin}</span><span>${p.chang_sheng}</span>
-    </button>`;
-  });
-  return `<div class="pillars"><div>${['四柱','十神','天干','地支','藏干','五行','纳音','长生'].map(s => `<span>${s}</span>`).join('')}</div>${columns.join('')}</div>`;
+const elementOf = p => [...p.five_elements].map(e => ({ 木: 'wood', 火: 'fire', 土: 'earth', 金: 'metal', 水: 'water' })[e]);
+
+export function fourPillars(doc, selected, luck = {}, mark = null) {
+  const all = { ...doc.bazi.pillars, ...luck };
+  const lit = new Set(mark?.cells);
+  const names = { ...pillars, decadal: '大运', yearly: '流年', monthly: '流月' };
+  const cell = (id, key, char, note, element = '') =>
+    `<span class="cell ${element}${lit.has(id) ? ' lit' : ''}" data-cell="${id}"><b>${char}</b><small>${note}</small></span>`;
+  const columns = Object.entries(all).map(([key, p]) => `<button data-pillar="${key}" class="${key in luck ? 'luck' : ''}" aria-pressed="${selected === key}"
+      aria-label="${names[key]}，${p.combined}">
+      <strong>${names[key]}</strong>
+      ${cell(key + '.stem', key, p.stem, p.stem_ten_god, elementOf(p)[0])}
+      ${cell(key + '.branch', key, p.branch, p.chang_sheng, elementOf(p)[1])}
+      <span class="hidden-stems">${p.hidden_stems.map((s, i) => cell(`${key}.h${i}`, key, s, p.branch_ten_gods[i])).join('')}</span>
+    </button>`);
+  return `<div class="pillars${mark ? ' checking' : ''}">${columns.join('')}<svg aria-hidden="true"></svg></div>`;
 }

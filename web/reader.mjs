@@ -1,5 +1,5 @@
 import { layers, pillars, zh } from './chart.mjs';
-import { reportHTML } from './report.mjs';
+import { explain, itemTitle } from './evidence.mjs';
 
 const paths = {
   help: 'M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14m0 3v.2',
@@ -43,54 +43,75 @@ function palaceDetails(places, selected, layer) {
   </div>`;
 }
 
-function pillarDetails(doc, key) {
-  const p = doc.bazi.pillars[key];
-  return banner(pillars[key], p.combined, '纳音　' + p.na_yin) + `<dl>
+const luckNames = { decadal: '大运', yearly: '流年', monthly: '流月' };
+
+function pillarDetails(doc, key, luck) {
+  const p = doc.bazi.pillars[key] ?? luck[key];
+  return banner(pillars[key] ?? luckNames[key], p.combined, '纳音　' + p.na_yin) + `<dl>
     ${row('天干', p.stem + '　' + p.stem_ten_god)}
     ${row('地支', p.branch)}
     ${row('藏干', p.hidden_stems.map((s,i) => `<span>${s} · ${p.branch_ten_gods[i]}</span>`).join(''))}
     ${row('旬空', p.xun_kong)}
     ${row('长生', p.chang_sheng)}
+    ${row('与本命', (p.relations ?? []).map(r => `<span>${r.characters}${r.type}</span>`).join(''))}
   </dl><div class="section"><h3>${icon('mark')}命宫与胎元</h3><dl>
     ${Object.values(doc.bazi.auxiliary).map((a,i) => row(['胎元','胎息','命宫','身宫'][i],a.value + '　' + a.na_yin)).join('')}
   </dl></div>`;
 }
 
-export function detailsHTML(doc, places, selected, layer, report) {
-  const info = doc.bazi ? pillarDetails(doc, selected) : palaceDetails(places, selected, layer);
-  if (layer !== 'natal') {
+export function detailsHTML(doc, places, selected, layer, luck, excerpt, hasReport) {
+  let info = doc.bazi ? pillarDetails(doc, selected, luck) : palaceDetails(places, selected, layer);
+  if (doc.chart && layer !== 'natal') {
     const scope = doc.horoscope.scopes[layer];
-    return info + `<div class="section"><h3>${icon('mark')}${layers[layer]}四化</h3><dl>
+    info += `<div class="section"><h3>${icon('mark')}${layers[layer]}四化</h3><dl>
       ${scope.transformations.map(t => row(zh('化' + t.transformation),
         zh(t.star) + '　' + (places[t.target_palace?.index]?.title ?? '落宫未定'))).join('')}
     </dl></div>`;
   }
-  const selector = doc.bazi ? `[data-pillar="${selected}"]` : `[data-palace="${selected}"]`;
-  const heading = report.querySelector(`:is(h2,h3,h4,h5,h6) ${selector}`)?.closest('h2,h3,h4,h5,h6');
-  const paragraph = heading?.nextElementSibling?.matches('p') ? heading.nextElementSibling
-    : report.querySelector(`p ${selector}`)?.closest('p');
-  const title = doc.bazi ? pillars[selected] : places[selected].title;
+  const title = doc.bazi ? pillars[selected] ?? luckNames[selected] : places[selected].title;
   return info + `<div class="section excerpt">
     <div class="excerpt-title"><h3>${icon('mark')}${title}解读</h3>
-      <button class="link" data-tab="report">${report.textContent ? '查看完整报告' : '导入或生成报告'}${icon('arrow')}</button>
+      <button class="link" data-tab="report">${hasReport ? '查看完整报告' : '导入或生成报告'}${icon('arrow')}</button>
     </div>
-    ${paragraph ? `<p>${paragraph.innerHTML}</p>` : ''}
+    ${excerpt ? `<p>${excerpt}</p>` : hasReport ? '<p class="note">报告没有专门写这一处。</p>' : ''}
   </div>`;
 }
 
-export function renderReport(container, doc, markdown, source, period = false) {
+const steps = (item, doc, luck, period) => `<ol>${explain(item, doc, luck, period).map(line => `<li>${line}</li>`).join('')}</ol>`;
+const closeButton = `<button type="button" class="square" data-action="close-evidence" aria-label="收起依据">${icon('close')}</button>`;
+
+export function evidenceCard(item, doc, luck, period) {
+  return `<h4>${itemTitle(item)}${closeButton}</h4>${steps(item, doc, luck, period)}
+    <p class="note">${item.ok ? '以上取自排盘数据。' : '报告的写法在排盘数据里找不到对应，请核对。'}</p>`;
+}
+
+// A judgement from the report's evidence file: chart pointers, then the texts it cites.
+export function sourceCard(entry) {
+  const card = document.createElement('div');
+  card.innerHTML = `<h4>这句话的依据${closeButton}</h4><div class="points" role="group" aria-label="命盘依据"></div><div class="fact"></div>
+    <div class="points" role="group" aria-label="典籍依据"></div><blockquote hidden></blockquote>`;
+  const [facts, books] = card.querySelectorAll('.points');
+  const add = (group, text, action, i) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = text;
+    button.dataset.action = action;
+    button.dataset.index = i;
+    group.append(button);
+  };
+  entry.命盘.forEach((ref, i) => add(facts, ref.replace(/^(紫微|八字):/, '').replaceAll('/', ' · '), 'point', i));
+  entry.典籍.forEach((ref, i) => add(books, '《' + ref.replaceAll('/', ' · ') + '》', 'book', i));
+  return card;
+}
+export const factHTML = (item, doc, luck, period) => `${item.star ? `<h5>${itemTitle(item)}</h5>` : ''}${steps(item, doc, luck, period)}`;
+
+export function renderReport(container, html, note, { exportable, canGenerate, claude }) {
   container.innerHTML = `<div class="report-actions">
     <button data-action="read">${icon('folder')}导入报告</button>
-    <button data-action="model">${icon('mark')}本机生成</button>
-    ${markdown ? `<button data-action="save-report" title="导出报告" aria-label="导出报告">${icon('download')}</button>` : ''}
+    ${canGenerate ? `<button data-action="model">${icon('mark')}本机生成</button>` : ''}
+    ${claude ? `<button data-action="claude">${icon('mark')}${claude}</button>` : ''}
+    ${exportable ? `<button data-action="save-report" title="导出报告" aria-label="导出报告">${icon('download')}</button>` : ''}
   </div><p class="note"></p><article></article>`;
-  if (period) {
-    container.querySelector('.note').textContent = source + ' · 运限报告仅供阅读，不与本命宫位联动。';
-    container.querySelector('article').innerHTML = reportHTML(markdown, null);
-  } else if (markdown) {
-    container.querySelector('.note').textContent = source + ' · 本命解读仅供文化参考';
-    container.querySelector('article').innerHTML = reportHTML(markdown, doc.chart?.palaces ?? []);
-  } else {
-    container.querySelector('.note').textContent = '还没有这张本命盘的报告。可导入 Markdown 或纯文本，也可以使用本机 Ollama 生成报告。';
-  }
+  container.querySelector('.note').textContent = note;
+  container.querySelector('article').innerHTML = html;
 }

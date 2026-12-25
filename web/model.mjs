@@ -25,7 +25,7 @@ export async function listModels(signal) {
   ).map(m => m.name);
 }
 
-function natalFacts(doc) {
+export function natalFacts(doc) {
   if (doc.bazi) {
     const labels = { year: '年柱', month: '月柱', day: '日柱', hour: '时柱' };
     return Object.entries(labels).map(([key, label]) => {

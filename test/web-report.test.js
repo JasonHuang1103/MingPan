@@ -1,42 +1,34 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { reportHTML } = require('../web/report.mjs');
+const { reportHTML, reportSections } = require('../web/report.mjs');
 
-const palaces = [
-  { index: 0, name: '命宮' },
-  { index: 4, name: '官祿', is_body_palace: true },
-  { index: 8, name: '財帛' },
-  { index: 11, name: '僕役' },
-];
+const link = words => text => [...text.matchAll(new RegExp(words, 'g'))]
+  .map((m, id) => ({ at: m.index, text: m[0], id }));
 
-test('links traditional and simplified labels to chart indices, including the body palace', () => {
-  const html = reportHTML('# 命宫\r\n\r\n**官禄宫**、身宮、財帛宮、交友宫。\n日柱与夫妻宫。', palaces);
-  assert.match(html, /<h2><button type="button" data-palace="0">命宫<\/button><\/h2>/);
-  assert.match(html, /<strong><button type="button" data-palace="4">官禄宫<\/button><\/strong>/);
-  assert.match(html, /data-palace="4">身宮/);
-  assert.match(html, /data-palace="8">財帛宮/);
-  assert.match(html, /data-palace="11">交友宫/);
-  assert.match(html, /日柱与夫妻宫。/);
+test('links the given words in headings, bold text, lists and tables', () => {
+  const html = reportHTML('# 命宫\r\n\r\n**官禄宫**旺。\n- 命宫\n\n| 命宫 | 甲 |\n| :--- | ---: |\n| 命宫 | 乙 |', link('命宫|官禄宫'));
+  const button = text => `<button type="button" class="ev" data-ev="0" aria-expanded="false">${text}</button>`;
+  assert.ok(html.startsWith(`<h2 data-section="1">${button('命宫')}</h2>`));
+  assert.ok(html.includes(`<strong>${button('官禄宫')}</strong>旺。`));
+  assert.ok(html.includes(`<ul><li>${button('命宫')}</li></ul>`));
+  assert.ok(html.includes(`<th>${button('命宫')}</th>`));
+  assert.ok(html.includes(`<td>${button('命宫')}</td>`));
 });
 
-test('renders lists and tables and links only the four pillars in Bazi mode', () => {
-  const html = reportHTML('- 年柱\n- 月柱\n1. 日柱\n\n| 時柱 | 命宫 |\n| :--- | ---: |\n| 时柱 | 甲 |', []);
-  assert.match(html, /<ul><li>.*data-pillar="year">年柱.*data-pillar="month">月柱.*<\/ul>/);
-  assert.match(html, /<ol><li>.*data-pillar="day">日柱.*<\/ol>/);
-  assert.match(html, /<th>.*data-pillar="hour">時柱.*<th>命宫<\/th>/);
-  assert.match(html, /<td>.*data-pillar="hour">时柱.*<td>甲<\/td>/);
+test('sections follow headings, including the bold one-line titles some reports use', () => {
+  const sections = reportSections('# 紫微斗数\n## 流年 2027\n### 官禄宫\n## 八字\n**格局**', { layer: 'natal' });
+  assert.deepEqual(sections.map(s => [s.system, s.layer, s.year]), [
+    [undefined, 'natal', undefined], ['ziwei', 'natal', undefined], ['ziwei', 'yearly', 2027],
+    ['ziwei', 'yearly', 2027], ['bazi', 'natal', undefined], ['bazi', 'natal', undefined],
+  ]);
 });
 
 test('never interprets HTML, injected chart attributes or remote resources', () => {
   const html = reportHTML(
     '# <img onerror=alert(1)> &lt;\n**<script>** 命宫 [链接](javascript:alert(1))\n' +
     '| <iframe> | 图片 |\n| --- | --- |\n| <svg> | ![图](https://example.org/x) |',
-    [{ index: '3" onclick="alert(1)', name: '命宮' }],
+    link('script|onerror'),
   );
-  assert.match(html, /&lt;img onerror=alert\(1\)&gt; &amp;lt;/);
-  assert.doesNotMatch(html, /<(?:img|script|iframe|svg|a|button)\b|onclick=/);
-});
-
-test('period readings have no natal palace or pillar links', () => {
-  assert.equal(reportHTML('## 流年命宫和日柱', null), '<h3>流年命宫和日柱</h3>');
+  assert.match(html, /&lt;img <button[^>]+>onerror<\/button>=alert\(1\)&gt; &amp;lt;/);
+  assert.doesNotMatch(html, /<(?:img|script|iframe|svg|a)\b/);
 });
